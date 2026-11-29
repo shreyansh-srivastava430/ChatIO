@@ -1,0 +1,98 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply scroll-smooth;
+  }
+
+  body {
+    @apply antialiased text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-950 font-sans;
+    overflow-x: hidden;
+  }
+
+  /* Improve focus rings app-wide */
+  :focus-visible {
+    @apply outline-none ring-2 ring-indigo-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-900;
+  }
+}
+
+/* ─── Custom Scrollbar ─── */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-slate-300 dark:bg-slate-700 rounded-full;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-slate-400 dark:bg-slate-600;
+}
+
+/* ─── Typing Bounce Animation ─── */
+@keyframes typing-bounce {
+  0%, 80%, 100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  40% {
+    transform: translateY(-5px);
+    opacity: 1;
+  }
+}
+
+.animate-typing-1 {
+  animation: typing-bounce 1.4s infinite ease-in-out;
+  animation-delay: 0s;
+}
+.animate-typing-2 {
+  animation: typing-bounce 1.4s infinite ease-in-out;
+  animation-delay: 0.2s;
+}
+.animate-typing-3 {
+  animation: typing-bounce 1.4s infinite ease-in-out;
+  animation-delay: 0.4s;
+}
+
+/* ─── Fade-In Utility ─── */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.18s ease-out forwards;
+}
+
+/* ─── Slide-up notification ─── */
+@keyframes slideUp {
+  from { opacity: 0; transform: translate(-50%, 16px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.animate-slide-up {
+  animation: slideUp 0.22s ease-out forwards;
+}
+
+/* ─── Message bubble tail tweaks ─── */
+.rounded-br-xs { border-bottom-right-radius: 2px; }
+.rounded-bl-xs { border-bottom-left-radius: 2px; }
+
+/* ─── Thin shadow utility ─── */
+.shadow-2xs {
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+
+/* ─── Prevent text selection on UI chrome ─── */
+.select-none {
+  user-select: none;
+}
+
+/* ─── Smooth active scale ─── */
+.active\:scale-98:active {
+  transform: scale(0.98);
+}

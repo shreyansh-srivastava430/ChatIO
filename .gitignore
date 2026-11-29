@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment and Secrets (CRITICAL: Never commit to git/Vercel public repos)
+.env
+.env.*
+!.env.example
+*.env
+*.env.*
+server/.env
+server/.env.*
+!server/.env.example
+client/.env
+client/.env.*
+!client/.env.example
+
+# Credentials & Private Keys
+*.pem
+*.key
+*.cert
+credentials.json
+serviceAccountKey.json
+
+# Build outputs
+dist/
+**/dist/
+build/
+**/build/
+
+# Vercel Deployment Artifacts
+.vercel/
+
+# Server Uploads (user photos and attachments)
+server/uploads/*
+!server/uploads/.gitkeep
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Binary & Cache
+.cache/
+*.cache
+.cache/mongodb-binaries/
