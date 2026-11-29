@@ -326,7 +326,7 @@ export const Register = () => {
             to="/login"
             className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
           >
-            Sign In with Password or Phone OTP
+            Sign In
           </Link>
         </div>
       </div>

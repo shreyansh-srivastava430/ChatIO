@@ -182,14 +182,14 @@ export const Login = () => {
               onClick={() => handleDemoFill('alice@chatio.com', 'password123')}
               className="py-1 px-2 text-left bg-white dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition truncate"
             >
-              👩 Alice (Female)
+              👩 Alice
             </button>
             <button
               type="button"
               onClick={() => handleDemoFill('bob@chatio.com', 'password123')}
               className="py-1 px-2 text-left bg-white dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition truncate"
             >
-              👨 Bob (Male)
+              👨 Bob
             </button>
             <button
               type="button"
@@ -392,7 +392,7 @@ export const Login = () => {
             to="/register"
             className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
           >
-            Create an account (Male / Female profile)
+            Create an account
           </Link>
         </div>
       </div>
