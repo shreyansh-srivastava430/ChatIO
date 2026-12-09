@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveMediaUrl } from '../../utils/mediaUrl';
 
 const sizeClasses = {
   xs: 'w-6 h-6 text-[10px]',
@@ -35,11 +36,13 @@ export const Avatar = ({
     return n.slice(0, 2).toUpperCase();
   };
 
+  const resolvedSrc = resolveMediaUrl(src);
+
   return (
     <div className={`relative inline-block flex-shrink-0 ${className}`}>
-      {src ? (
+      {resolvedSrc ? (
         <img
-          src={src}
+          src={resolvedSrc}
           alt={name}
           className={`${sizeClasses[size] || sizeClasses.md} rounded-full object-cover ring-2 ring-white dark:ring-slate-800 shadow-sm`}
           onError={(e) => {
@@ -51,7 +54,7 @@ export const Avatar = ({
       ) : null}
 
       <div
-        style={{ display: src ? 'none' : 'flex' }}
+        style={{ display: resolvedSrc ? 'none' : 'flex' }}
         className={`${
           sizeClasses[size] || sizeClasses.md
         } rounded-full bg-gradient-to-tr from-indigo-500 to-purple-600 text-white font-semibold items-center justify-center ring-2 ring-white dark:ring-slate-800 shadow-sm`}

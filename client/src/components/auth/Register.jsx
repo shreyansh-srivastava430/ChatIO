@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { MessageSquare, Lock, Mail, Phone, User, Loader2, ArrowRight, Camera, Check } from 'lucide-react';
 import { userService } from '../../services/userService';
+import { resolveMediaUrl } from '../../utils/mediaUrl';
 
 const MALE_AVATARS = [
   'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
@@ -175,7 +176,7 @@ export const Register = () => {
             {/* Main Avatar Preview with Camera Upload */}
             <div className="relative mb-2">
               <img
-                src={profilePicture}
+                src={resolveMediaUrl(profilePicture)}
                 alt="Selected Profile"
                 className={`w-20 h-20 rounded-full object-cover ring-4 shadow-md ${
                   gender === 'female' ? 'ring-pink-500' : 'ring-indigo-500'

@@ -4,6 +4,7 @@ import MessageStatusIcon from './MessageStatusIcon';
 import { Smile, Trash2, FileText, Download } from 'lucide-react';
 import { messageService } from '../../services/messageService';
 import { useSocket } from '../../context/SocketContext';
+import { resolveMediaUrl } from '../../utils/mediaUrl';
 
 const QUICK_EMOJIS = ['❤️', '👍', '😂', '🔥', '🎉', '👏'];
 
@@ -165,10 +166,13 @@ export const MessageBubble = ({
           {message.mediaUrl && message.messageType === 'image' && (
             <div className="mb-2 overflow-hidden rounded-xl cursor-pointer">
               <img
-                src={message.mediaUrl}
+                src={resolveMediaUrl(message.mediaUrl)}
                 alt={message.mediaName || 'Attachment'}
                 className="max-h-64 max-w-full rounded-xl object-cover hover:opacity-95 transition"
-                onClick={() => onImageClick && onImageClick(message.mediaUrl, message.mediaName)}
+                onClick={() =>
+                  onImageClick &&
+                  onImageClick(resolveMediaUrl(message.mediaUrl), message.mediaName)
+                }
               />
             </div>
           )}
@@ -189,7 +193,7 @@ export const MessageBubble = ({
                 ) : null}
               </div>
               <a
-                href={message.mediaUrl}
+                href={resolveMediaUrl(message.mediaUrl)}
                 download={message.mediaName}
                 target="_blank"
                 rel="noreferrer"
