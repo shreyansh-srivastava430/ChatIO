@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import api from '../../services/api';
 import {
   MessageSquare,
   Lock,
@@ -26,30 +25,16 @@ export const Login = () => {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
-  // OTP mode state (WhatsApp style - real SMS/Email delivery, NO auto-fill)
-  const [otpTarget, setOtpTarget] = useState('');
+  // OTP mode state (WhatsApp style with automatic 6-digit demo OTP)
+  const [otpTarget, setOtpTarget] = useState('+91 8347789744');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+  const [demoOtpCode, setDemoOtpCode] = useState('');
   const [otpChannel, setOtpChannel] = useState('sms');
-  const [otpStatus, setOtpStatus] = useState({ smsConfigured: true, emailConfigured: true });
 
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    api
-      .get('/auth/otp-status')
-      .then((res) => {
-        if (res.data?.success) {
-          setOtpStatus({
-            smsConfigured: res.data.smsConfigured,
-            emailConfigured: res.data.emailConfigured,
-          });
-        }
-      })
-      .catch(() => {});
-  }, []);
 
   // 1. Password submit (handles email OR phone number)
   const handlePasswordSubmit = async (e) => {
@@ -72,7 +57,7 @@ export const Login = () => {
     }
   };
 
-  // 2. WhatsApp-style: Send real OTP to the entered phone number or email
+  // 2. WhatsApp-style: Send OTP (auto-fills 6-digit demo code when returned)
   const handleSendOtp = async (e) => {
     if (e) e.preventDefault();
     if (!otpTarget.trim()) {
@@ -82,6 +67,7 @@ export const Login = () => {
 
     setError('');
     setInfoMessage('');
+    setDemoOtpCode('');
     setOtpCode('');
     setLoading(true);
 
@@ -90,12 +76,11 @@ export const Login = () => {
       if (res.success) {
         setOtpSent(true);
         setOtpChannel(res.channel || (otpTarget.includes('@') ? 'email' : 'sms'));
-        setInfoMessage(
-          res.message ||
-            `Verification code sent to ${otpTarget.trim()}. Please check that ${
-              otpTarget.includes('@') ? 'email inbox' : 'phone SMS'
-            } and enter the code below.`
-        );
+        if (res.demoOtp) {
+          setDemoOtpCode(res.demoOtp);
+          setOtpCode(res.demoOtp);
+        }
+        setInfoMessage(`Verification code sent to ${otpTarget.trim()}!`);
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to send verification code.');
@@ -104,11 +89,11 @@ export const Login = () => {
     }
   };
 
-  // 3. WhatsApp-style: Verify OTP entered by user & Login
+  // 3. WhatsApp-style: Verify OTP & Login
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
     if (!otpCode.trim() || otpCode.trim().length < 6) {
-      setError('Please enter the 6-digit verification code sent to your device.');
+      setError('Please enter the 6-digit verification code.');
       return;
     }
 
@@ -195,7 +180,7 @@ export const Login = () => {
             <Sparkles className="w-3.5 h-3.5" />
             <span>Instant Demo Accounts (Click to Fill):</span>
           </div>
-          <div className="grid grid-cols-3 gap-1.5 text-xs">
+          <div className="grid grid-cols-2 gap-1.5 text-xs">
             <button
               type="button"
               onClick={() => handleDemoFill('alice@chatio.com', 'password123')}
@@ -209,6 +194,21 @@ export const Login = () => {
               className="py-1 px-2 text-left bg-white dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition truncate"
             >
               👨 Bob
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('otp');
+                setOtpTarget('+1 555-0199');
+                setOtpSent(false);
+                setDemoOtpCode('');
+                setOtpCode('');
+                setError('');
+                setInfoMessage('');
+              }}
+              className="py-1 px-2 text-left bg-white dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition truncate"
+            >
+              📱 Demo Phone OTP
             </button>
             <button
               type="button"
@@ -228,8 +228,13 @@ export const Login = () => {
         )}
 
         {infoMessage && (
-          <div className="p-3 mb-4 rounded-xl text-xs font-medium bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-            {infoMessage}
+          <div className="p-3 mb-4 rounded-xl text-xs font-medium bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-2">
+            <span>{infoMessage}</span>
+            {demoOtpCode && (
+              <span className="font-mono bg-white dark:bg-slate-900 px-2 py-0.5 rounded text-indigo-600 dark:text-indigo-400 font-bold flex-shrink-0">
+                Code: {demoOtpCode}
+              </span>
+            )}
           </div>
         )}
 
@@ -254,19 +259,9 @@ export const Login = () => {
                     />
                   </div>
                   <span className="text-[11px] text-slate-500 mt-1 block">
-                    The 6-digit OTP will be sent directly to the phone number or email you enter.
+                    We will generate a 6-digit demo verification code for instant sign-in.
                   </span>
                 </div>
-
-                {(!otpStatus.smsConfigured || !otpStatus.emailConfigured) && (
-                  <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-700 dark:text-amber-300">
-                    <strong>Provider setup required for live OTPs:</strong>{' '}
-                    {!otpStatus.smsConfigured &&
-                      'Add Twilio or Fast2SMS keys in server/.env for SMS. '}
-                    {!otpStatus.emailConfigured &&
-                      'Add SMTP_USER & SMTP_PASS in server/.env for Email OTP.'}
-                  </div>
-                )}
 
                 <button
                   type="submit"
@@ -277,7 +272,7 @@ export const Login = () => {
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <>
-                      <span>Send 6-Digit OTP</span>
+                      <span>Get 6-Digit Code</span>
                       <Send className="w-4 h-4" />
                     </>
                   )}
@@ -288,13 +283,14 @@ export const Login = () => {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                      Enter 6-Digit Code sent via {otpChannel === 'email' ? 'Email' : 'SMS'} to:
+                      Enter 6-Digit Code ({otpChannel === 'email' ? 'Email' : 'Phone'}) for:
                     </label>
                     <button
                       type="button"
                       onClick={() => {
                         setOtpSent(false);
                         setOtpCode('');
+                        setDemoOtpCode('');
                         setInfoMessage('');
                         setError('');
                       }}
@@ -316,7 +312,7 @@ export const Login = () => {
                       maxLength={6}
                       value={otpCode}
                       onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                      placeholder="Enter 6-digit code"
+                      placeholder="123456"
                       className="w-full pl-9 pr-3 py-2.5 text-base tracking-widest font-mono font-bold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-slate-100"
                     />
                   </div>

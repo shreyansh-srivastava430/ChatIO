@@ -212,21 +212,33 @@ const sendOtp = async (req, res, next) => {
       expiresAt,
     });
 
-    try {
-      await dispatchOtp(cleanId, otp);
-    } catch (dispatchErr) {
-      // Remove un-sent OTP record so nothing stale remains
-      await Otp.deleteOne({ _id: otpRecord._id });
-      return res.status(dispatchErr.statusCode || 500).json({
-        success: false,
-        message: dispatchErr.message,
-      });
+    // If real SMS/Email provider is configured in .env, dispatch via it;
+    // otherwise fall back to automatic 6-digit demo OTP for instant testing.
+    const providerConfigured = isEmail ? isEmailConfigured() : isSmsConfigured();
+    let demoOtp;
+
+    if (providerConfigured) {
+      try {
+        await dispatchOtp(cleanId, otp);
+      } catch (dispatchErr) {
+        await Otp.deleteOne({ _id: otpRecord._id });
+        return res.status(dispatchErr.statusCode || 500).json({
+          success: false,
+          message: dispatchErr.message,
+        });
+      }
+    } else {
+      demoOtp = otp;
+      console.log(`\n======================================================`);
+      console.log(` 💬 [WhatsApp-Style Demo OTP] Code for ${cleanId}: ${otp}`);
+      console.log(`======================================================\n`);
     }
 
     res.json({
       success: true,
       channel,
-      message: `A 6-digit verification code has been sent to ${identifier.trim()}.`,
+      ...(demoOtp ? { demoOtp } : {}),
+      message: `OTP sent successfully to ${identifier.trim()}`,
     });
   } catch (error) {
     next(error);

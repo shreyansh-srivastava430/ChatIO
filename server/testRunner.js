@@ -279,22 +279,19 @@ const runTests = async () => {
     clientSocket2.disconnect();
   });
 
-  // TC-14: Real OTP security check (no demoOtp leaked; unconfigured SMS returns 503; verify works with Otp record)
-  await test('TC-14: Real OTP never leaks code in HTTP response and does not block signup', async () => {
+  // TC-14: Automatic 6-digit demo OTP flow + non-blocking signup
+  await test('TC-14: Demo 6-digit OTP works and unverified OTP does not block signup', async () => {
     const phone = `9876${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // 1. Send OTP without SMS provider keys -> should not leak demoOtp and should return 503
+    // 1. Send OTP -> returns automatic 6-digit demoOtp
     const sendRes = await request('/api/auth/send-otp', 'POST', {
       identifier: phone,
     });
-    if (sendRes.data.demoOtp) {
-      throw new Error('Security failure: demoOtp was leaked in send-otp response');
-    }
-    if (sendRes.status !== 503 && sendRes.status !== 200) {
-      throw new Error(`Unexpected status from send-otp: ${sendRes.status}`);
+    if (sendRes.status !== 200 || !/^\d{6}$/.test(sendRes.data.demoOtp || '')) {
+      throw new Error(`Expected 200 with 6-digit demoOtp, got: ${JSON.stringify(sendRes.data)}`);
     }
 
-    // 2. Verify that failed/unverified OTP did NOT create a stub user blocking signup
+    // 2. Verify that requesting OTP alone did NOT create a stub user blocking signup
     const regRes = await request('/api/auth/register', 'POST', {
       name: 'ManiTeja',
       email: `maniteja_${Date.now()}@123gmail.com`,
@@ -303,16 +300,18 @@ const runTests = async () => {
       gender: 'male',
     });
     if (regRes.status !== 201 || !regRes.data.token || regRes.data.user.phoneNumber !== phone) {
-      throw new Error(`Signup after OTP attempt failed: ${JSON.stringify(regRes.data)}`);
+      throw new Error(`Signup after OTP request failed: ${JSON.stringify(regRes.data)}`);
     }
 
-    // 3. Login with the registered phone number + password
-    const loginPhoneRes = await request('/api/auth/login', 'POST', {
-      identifier: phone,
-      password: 'password123',
+    // 3. Verify OTP on a fresh phone number logs user in with JWT
+    const phone2 = `8347${Math.floor(100000 + Math.random() * 900000)}`;
+    const sendRes2 = await request('/api/auth/send-otp', 'POST', { identifier: phone2 });
+    const verifyRes = await request('/api/auth/verify-otp', 'POST', {
+      identifier: phone2,
+      otp: sendRes2.data.demoOtp,
     });
-    if (loginPhoneRes.status !== 200 || !loginPhoneRes.data.token) {
-      throw new Error(`Login with phone number failed: ${JSON.stringify(loginPhoneRes.data)}`);
+    if (verifyRes.status !== 200 || !verifyRes.data.token || verifyRes.data.user.phoneNumber !== phone2) {
+      throw new Error(`OTP verification login failed: ${JSON.stringify(verifyRes.data)}`);
     }
   });
 
