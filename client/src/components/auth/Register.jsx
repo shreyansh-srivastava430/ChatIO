@@ -81,7 +81,7 @@ export const Register = () => {
       return;
     }
 
-    if (password && password.length < 6) {
+    if (!password || password.length < 6) {
       setError('Password must be at least 6 characters long.');
       return;
     }
@@ -94,7 +94,7 @@ export const Register = () => {
         email: email.trim() || undefined,
         phoneNumber: phoneNumber.trim() || undefined,
         gender,
-        password: password || 'ChatIO123!',
+        password,
         status,
         profilePicture,
       });
@@ -177,7 +177,7 @@ export const Register = () => {
               <img
                 src={profilePicture}
                 alt="Selected Profile"
-                className={`w-18 h-18 rounded-full object-cover ring-3 shadow-md ${
+                className={`w-20 h-20 rounded-full object-cover ring-4 shadow-md ${
                   gender === 'female' ? 'ring-pink-500' : 'ring-indigo-500'
                 }`}
               />
@@ -302,6 +302,12 @@ export const Register = () => {
               />
             </div>
           </div>
+
+          {error && (
+            <div className="p-3 rounded-xl text-xs font-medium bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800">
+              {error}
+            </div>
+          )}
 
           <button
             type="submit"

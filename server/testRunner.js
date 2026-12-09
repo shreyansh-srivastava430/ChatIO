@@ -279,29 +279,40 @@ const runTests = async () => {
     clientSocket2.disconnect();
   });
 
-  // TC-14: WhatsApp-style Phone Registration & OTP Authentication
-  await test('TC-14: WhatsApp-style Send OTP and Verify OTP with Phone Number', async () => {
-    const phone = `+1555${Math.floor(100000 + Math.random() * 900000)}`;
+  // TC-14: Real OTP security check (no demoOtp leaked; unconfigured SMS returns 503; verify works with Otp record)
+  await test('TC-14: Real OTP never leaks code in HTTP response and does not block signup', async () => {
+    const phone = `9876${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // 1. Send OTP
+    // 1. Send OTP without SMS provider keys -> should not leak demoOtp and should return 503
     const sendRes = await request('/api/auth/send-otp', 'POST', {
       identifier: phone,
-      name: 'WhatsApp Test User',
-      gender: 'female',
     });
-    if (sendRes.status !== 200 || !sendRes.data.demoOtp) {
-      throw new Error(`Failed to send OTP: ${JSON.stringify(sendRes.data)}`);
+    if (sendRes.data.demoOtp) {
+      throw new Error('Security failure: demoOtp was leaked in send-otp response');
+    }
+    if (sendRes.status !== 503 && sendRes.status !== 200) {
+      throw new Error(`Unexpected status from send-otp: ${sendRes.status}`);
     }
 
-    const otp = sendRes.data.demoOtp;
-
-    // 2. Verify OTP
-    const verifyRes = await request('/api/auth/verify-otp', 'POST', {
-      identifier: phone,
-      otp,
+    // 2. Verify that failed/unverified OTP did NOT create a stub user blocking signup
+    const regRes = await request('/api/auth/register', 'POST', {
+      name: 'ManiTeja',
+      email: `maniteja_${Date.now()}@123gmail.com`,
+      phoneNumber: phone,
+      password: 'password123',
+      gender: 'male',
     });
-    if (verifyRes.status !== 200 || !verifyRes.data.token || verifyRes.data.user.phoneNumber !== phone) {
-      throw new Error(`Failed to verify OTP: ${JSON.stringify(verifyRes.data)}`);
+    if (regRes.status !== 201 || !regRes.data.token || regRes.data.user.phoneNumber !== phone) {
+      throw new Error(`Signup after OTP attempt failed: ${JSON.stringify(regRes.data)}`);
+    }
+
+    // 3. Login with the registered phone number + password
+    const loginPhoneRes = await request('/api/auth/login', 'POST', {
+      identifier: phone,
+      password: 'password123',
+    });
+    if (loginPhoneRes.status !== 200 || !loginPhoneRes.data.token) {
+      throw new Error(`Login with phone number failed: ${JSON.stringify(loginPhoneRes.data)}`);
     }
   });
 

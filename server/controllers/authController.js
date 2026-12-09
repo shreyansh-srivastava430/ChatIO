@@ -1,5 +1,16 @@
+const crypto = require('crypto');
 const User = require('../models/User');
+const Otp = require('../models/Otp');
 const generateToken = require('../utils/generateToken');
+const {
+  normalizeIdentifier,
+  dispatchOtp,
+  verifyViaTwilioVerify,
+  isSmsConfigured,
+  isEmailConfigured,
+} = require('../utils/otpSender');
+
+const hashOtp = (otp) => crypto.createHash('sha256').update(String(otp)).digest('hex');
 
 // Default avatar generator based on gender & name
 const getDefaultAvatar = (name, gender) => {
@@ -10,6 +21,19 @@ const getDefaultAvatar = (name, gender) => {
   return `https://avatar.iran.liara.run/public/boy?username=${seed}`;
 };
 
+const formatUserPayload = (user) => ({
+  _id: user._id,
+  name: user.name,
+  email: user.email,
+  phoneNumber: user.phoneNumber,
+  gender: user.gender,
+  profilePicture: user.profilePicture,
+  status: user.status,
+  isOnline: user.isOnline,
+  lastSeen: user.lastSeen,
+  createdAt: user.createdAt,
+});
+
 // @desc    Register a new user (with Email or Phone Number + Gender)
 // @route   POST /api/auth/register
 // @access  Public
@@ -17,29 +41,30 @@ const registerUser = async (req, res, next) => {
   try {
     const { name, email, phoneNumber, password, gender, profilePicture, status } = req.body;
 
-    if (!name) {
+    if (!name || !name.trim()) {
       return res.status(400).json({
         success: false,
         message: 'Please provide your full name.',
       });
     }
 
-    if (!email && !phoneNumber) {
+    const cleanEmail = email && email.trim() ? email.toLowerCase().trim() : undefined;
+    const cleanPhone = phoneNumber && phoneNumber.trim() ? normalizeIdentifier(phoneNumber) : undefined;
+
+    if (!cleanEmail && !cleanPhone) {
       return res.status(400).json({
         success: false,
         message: 'Please provide either an email address or a phone number.',
       });
     }
 
-    if (password && password.length < 6) {
+    if (!password || password.length < 6) {
       return res.status(400).json({
         success: false,
         message: 'Password must be at least 6 characters long.',
       });
     }
 
-    const cleanEmail = email ? email.toLowerCase().trim() : undefined;
-    const cleanPhone = phoneNumber ? phoneNumber.trim() : undefined;
     const cleanGender = gender === 'female' ? 'female' : 'male';
 
     // Duplicate check for email
@@ -67,32 +92,23 @@ const registerUser = async (req, res, next) => {
     // Assign gender-accurate profile picture
     const avatar = profilePicture || getDefaultAvatar(name, cleanGender);
 
-    const user = await User.create({
+    const userPayload = {
       name: name.trim(),
-      email: cleanEmail,
-      phoneNumber: cleanPhone,
       gender: cleanGender,
-      password: password || 'ChatIO123!',
+      password,
       profilePicture: avatar,
       status: status || 'Hey there! I am using ChatIO.',
       isOnline: true,
       lastSeen: new Date(),
-    });
+    };
+    if (cleanEmail) userPayload.email = cleanEmail;
+    if (cleanPhone) userPayload.phoneNumber = cleanPhone;
+
+    const user = await User.create(userPayload);
 
     res.status(201).json({
       success: true,
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        phoneNumber: user.phoneNumber,
-        gender: user.gender,
-        profilePicture: user.profilePicture,
-        status: user.status,
-        isOnline: user.isOnline,
-        lastSeen: user.lastSeen,
-        createdAt: user.createdAt,
-      },
+      user: formatUserPayload(user),
       token: generateToken(user._id),
       message: 'Account registered successfully.',
     });
@@ -107,20 +123,23 @@ const registerUser = async (req, res, next) => {
 const loginUser = async (req, res, next) => {
   try {
     const { identifier, email, phoneNumber, password } = req.body;
-    const loginId = (identifier || email || phoneNumber || '').trim();
+    const rawId = (identifier || email || phoneNumber || '').trim();
 
-    if (!loginId || !password) {
+    if (!rawId || !password) {
       return res.status(400).json({
         success: false,
         message: 'Please provide your email/phone number and password.',
       });
     }
 
-    // Find user by email OR phone number
+    const normalized = normalizeIdentifier(rawId);
+
+    // Find user by email OR normalized/raw phone number
     const user = await User.findOne({
       $or: [
-        { email: loginId.toLowerCase() },
-        { phoneNumber: loginId },
+        { email: rawId.toLowerCase() },
+        { phoneNumber: normalized },
+        { phoneNumber: rawId },
       ],
     }).select('+password');
 
@@ -146,18 +165,7 @@ const loginUser = async (req, res, next) => {
 
     res.json({
       success: true,
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        phoneNumber: user.phoneNumber,
-        gender: user.gender,
-        profilePicture: user.profilePicture,
-        status: user.status,
-        isOnline: user.isOnline,
-        lastSeen: user.lastSeen,
-        createdAt: user.createdAt,
-      },
+      user: formatUserPayload(user),
       token: generateToken(user._id),
       message: 'Logged in successfully.',
     });
@@ -166,74 +174,72 @@ const loginUser = async (req, res, next) => {
   }
 };
 
-// @desc    Send OTP to phone number or email (WhatsApp-style real-time verification)
+// @desc    Send real OTP to phone number (SMS) or email
 // @route   POST /api/auth/send-otp
 // @access  Public
 const sendOtp = async (req, res, next) => {
   try {
-    const { identifier, name, gender } = req.body;
-    const cleanId = (identifier || '').trim();
+    const { identifier } = req.body;
+    const cleanId = normalizeIdentifier(identifier);
 
     if (!cleanId) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide a phone number or email address.',
+        message: 'Please provide a valid phone number or email address.',
       });
     }
-
-    // Generate secure 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const otpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
     const isEmail = cleanId.includes('@');
-    const query = isEmail ? { email: cleanId.toLowerCase() } : { phoneNumber: cleanId };
+    const channel = isEmail ? 'email' : 'sms';
 
-    let user = await User.findOne(query);
-
-    if (user) {
-      user.otpCode = otp;
-      user.otpExpires = otpExpires;
-      await user.save();
-    } else {
-      // Auto-create prospective user for WhatsApp-style onboarding
-      const userGender = gender === 'female' ? 'female' : 'male';
-      const userName = (name && name.trim()) || (isEmail ? cleanId.split('@')[0] : `User ${cleanId.slice(-4)}`);
-
-      user = await User.create({
-        name: userName,
-        email: isEmail ? cleanId.toLowerCase() : undefined,
-        phoneNumber: !isEmail ? cleanId : undefined,
-        gender: userGender,
-        profilePicture: getDefaultAvatar(userName, userGender),
-        otpCode: otp,
-        otpExpires: otpExpires,
-        isOnline: false,
+    if (!isEmail && cleanId.replace(/\D/g, '').length < 10) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid phone number (at least 10 digits).',
       });
     }
 
-    console.log(`\n======================================================`);
-    console.log(` 💬 [WhatsApp-Style OTP] Code for ${cleanId}: ${otp}`);
-    console.log(`======================================================\n`);
+    // Generate cryptographically random 6-digit OTP
+    const otp = crypto.randomInt(100000, 999999).toString();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+    // Store hashed OTP separately (never creates a stub User before verification)
+    await Otp.deleteMany({ identifier: cleanId });
+    const otpRecord = await Otp.create({
+      identifier: cleanId,
+      channel,
+      otpHash: hashOtp(otp),
+      expiresAt,
+    });
+
+    try {
+      await dispatchOtp(cleanId, otp);
+    } catch (dispatchErr) {
+      // Remove un-sent OTP record so nothing stale remains
+      await Otp.deleteOne({ _id: otpRecord._id });
+      return res.status(dispatchErr.statusCode || 500).json({
+        success: false,
+        message: dispatchErr.message,
+      });
+    }
 
     res.json({
       success: true,
-      message: `OTP sent successfully to ${cleanId}`,
-      // Return OTP in response for instant developer & tester convenience
-      demoOtp: otp,
-      isNewUser: !user.createdAt || (new Date() - new Date(user.createdAt)) < 5000,
+      channel,
+      message: `A 6-digit verification code has been sent to ${identifier.trim()}.`,
     });
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Verify OTP and log in (WhatsApp-style instant JWT issue)
+// @desc    Verify OTP and log in (creates user only after verified ownership)
 // @route   POST /api/auth/verify-otp
 // @access  Public
 const verifyOtp = async (req, res, next) => {
   try {
-    const { identifier, otp } = req.body;
-    const cleanId = (identifier || '').trim();
+    const { identifier, otp, name, gender } = req.body;
+    const cleanId = normalizeIdentifier(identifier);
     const cleanOtp = (otp || '').trim();
 
     if (!cleanId || !cleanOtp) {
@@ -244,58 +250,107 @@ const verifyOtp = async (req, res, next) => {
     }
 
     const isEmail = cleanId.includes('@');
-    const query = isEmail ? { email: cleanId.toLowerCase() } : { phoneNumber: cleanId };
+    const usingTwilioVerify =
+      !isEmail &&
+      process.env.TWILIO_ACCOUNT_SID &&
+      process.env.TWILIO_AUTH_TOKEN &&
+      process.env.TWILIO_VERIFY_SERVICE_SID;
 
-    const user = await User.findOne(query).select('+otpCode +otpExpires');
+    if (usingTwilioVerify) {
+      const approved = await verifyViaTwilioVerify(cleanId, cleanOtp);
+      if (!approved) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid or expired verification code.',
+        });
+      }
+      await Otp.deleteMany({ identifier: cleanId });
+    } else {
+      const otpRecord = await Otp.findOne({ identifier: cleanId }).sort({ createdAt: -1 });
+
+      if (!otpRecord) {
+        return res.status(400).json({
+          success: false,
+          message: 'No active verification code found. Please request a new OTP.',
+        });
+      }
+
+      if (new Date() > otpRecord.expiresAt) {
+        await Otp.deleteOne({ _id: otpRecord._id });
+        return res.status(400).json({
+          success: false,
+          message: 'Verification code has expired. Please request a new code.',
+        });
+      }
+
+      if (otpRecord.attempts >= 5) {
+        await Otp.deleteOne({ _id: otpRecord._id });
+        return res.status(429).json({
+          success: false,
+          message: 'Too many invalid attempts. Please request a new verification code.',
+        });
+      }
+
+      if (otpRecord.otpHash !== hashOtp(cleanOtp)) {
+        otpRecord.attempts += 1;
+        await otpRecord.save();
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid verification code. Please check the code sent to your device.',
+        });
+      }
+
+      // Validated! Clean up OTP record
+      await Otp.deleteMany({ identifier: cleanId });
+    }
+
+    // Find existing user or create verified user now
+    const query = isEmail ? { email: cleanId } : { phoneNumber: cleanId };
+    let user = await User.findOne(query);
 
     if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User account not found. Please request a new OTP.',
-      });
-    }
+      const userGender = gender === 'female' ? 'female' : 'male';
+      const userName =
+        (name && name.trim()) ||
+        (isEmail ? cleanId.split('@')[0] : `User ${cleanId.slice(-4)}`);
 
-    if (!user.otpCode || user.otpCode !== cleanOtp) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid verification code. Please check and try again.',
-      });
-    }
+      const newUserPayload = {
+        name: userName,
+        gender: userGender,
+        profilePicture: getDefaultAvatar(userName, userGender),
+        isOnline: true,
+        lastSeen: new Date(),
+      };
+      if (isEmail) newUserPayload.email = cleanId;
+      else newUserPayload.phoneNumber = cleanId;
 
-    if (user.otpExpires && new Date() > user.otpExpires) {
-      return res.status(400).json({
-        success: false,
-        message: 'Verification code has expired. Please request a new code.',
-      });
+      user = await User.create(newUserPayload);
+    } else {
+      user.isOnline = true;
+      user.lastSeen = new Date();
+      await user.save();
     }
-
-    // Clear OTP after successful verification
-    user.otpCode = undefined;
-    user.otpExpires = undefined;
-    user.isOnline = true;
-    user.lastSeen = new Date();
-    await user.save();
 
     res.json({
       success: true,
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        phoneNumber: user.phoneNumber,
-        gender: user.gender,
-        profilePicture: user.profilePicture,
-        status: user.status,
-        isOnline: user.isOnline,
-        lastSeen: user.lastSeen,
-        createdAt: user.createdAt,
-      },
+      user: formatUserPayload(user),
       token: generateToken(user._id),
       message: 'Verified successfully! Welcome to ChatIO.',
     });
   } catch (error) {
     next(error);
   }
+};
+
+// @desc    Check if SMS / Email OTP providers are configured
+// @route   GET /api/auth/otp-status
+// @access  Public
+const getOtpStatus = (req, res) => {
+  res.json({
+    success: true,
+    smsConfigured: isSmsConfigured(),
+    emailConfigured: isEmailConfigured(),
+  });
 };
 
 // @desc    Logout user & update presence
@@ -339,6 +394,7 @@ module.exports = {
   loginUser,
   sendOtp,
   verifyOtp,
+  getOtpStatus,
   logoutUser,
   getMe,
   getDefaultAvatar,
